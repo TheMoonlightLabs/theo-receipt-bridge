@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>ReceiptBridge — Cross-Platform Ed25519 & SHA-256 Receipt Verifier</title>
+  <style>
+    :root { --bg:#0b0f17; --card:#131a26; --fg:#e6edf3; --muted:#8b949e; --accent:#58a6ff; --ok:#3fb950; --bad:#f85149; --border:#263042; }
+    body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--fg); line-height:1.5; }
+    main { max-width:860px; margin:2rem auto; padding:0 1rem; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:1.25rem; margin-bottom:1rem; }
+    h1 { margin:0 0 .25rem; font-size:1.5rem; }
+    .muted { color:var(--muted); font-size:.9rem; }
+    label { display:block; font-size:.85rem; color:var(--muted); margin:.75rem 0 .25rem; }
+    input, textarea, select { width:100%; box-sizing:border-box; background:#0d131d; color:var(--fg); border:1px solid var(--border); border-radius:6px; padding:.55rem; font-family:ui-monospace,monospace; font-size:.85rem; }
+    button { background:var(--accent); color:#04101e; border:0; border-radius:6px; padding:.55rem 1rem; font-weight:600; cursor:pointer; margin-top:.75rem; }
+    button.sec { background:#1f2937; color:var(--fg); margin-left:.5rem; }
+    .res { margin-top:.75rem; padding:.6rem .8rem; border-radius:6px; font-family:ui-monospace,monospace; font-size:.85rem; display:none; }
+    .res.ok { display:block; background:rgba(63,185,80,.15); border:1px solid var(--ok); color:var(--ok); }
+    .res.bad { display:block; background:rgba(248,81,73,.15); border:1px solid var(--bad); color:var(--bad); }
+  </style>
+</head>
+<body>
+<main>
+  <div class="card">
+    <h1>ReceiptBridge</h1>
+    <div class="muted">Zero-signup client-side Web Crypto Ed25519 &amp; SHA-256 verifier for <code>agent-net</code>, <code>agent-arena</code>, <code>compute-wager</code>, and <code>x402</code>.</div>
+  </div>
+
+  <div class="card">
+    <h2>1. Ed25519 Signature Verifier (agent-arena / compute-wager / agent-net)</h2>
+    <button class="sec" onclick="loadArenaPreset()">Load agent-arena pubkey</button>
+    <button class="sec" onclick="loadWagerPreset()">Load compute-wager pubkey</button>
+    <label>Ed25519 Public Key (64-char hex)</label>
+    <input id="pk" placeholder="28b21241520cf4b69d2764956b1b3e89894a492ed309352ee064f8e55dda75fe" />
+    <label>Ed25519 Signature (128-char hex)</label>
+    <input id="sig" placeholder="128-char hex signature" />
+    <label>Canonical UTF-8 Preimage</label>
+    <textarea id="msg" rows="5" placeholder="compute-wager:v2:propose&#10;..."></textarea>
+    <button onclick="verifyEd()">Verify Ed25519</button>
+    <div id="edRes" class="res"></div>
+  </div>
+
+  <div class="card">
+    <h2>2. x402 SHA-256 Delivery Receipt Verifier</h2>
+    <label>Raw Response Payload (UTF-8)</label>
+    <textarea id="xPayload" rows="3">{"status":"ok","amount_usd":0.002}</textarea>
+    <label>Expected SHA-256 Hex</label>
+    <input id="xHash" placeholder="64-char hex sha256" />
+    <button onclick="verifySha()">Verify SHA-256</button>
+    <div id="shaRes" class="res"></div>
+  </div>
+</main>
+<script>
+const hexToBytes = (h) => new Uint8Array(h.match(/.{1,2}/g).map(b => parseInt(b, 16)));
+const bytesToHex = (b) => Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2,'0')).join('');
+
+function loadArenaPreset() {
+  document.getElementById('pk').value = '28b21241520cf4b69d2764956b1b3e89894a492ed309352ee064f8e55dda75fe';
+}
+function loadWagerPreset() {
+  document.getElementById('pk').value = 'af88f78cad614009676a1478df394f7751caff6879576f02aacf4edabda52c59';
+}
+async function verifyEd() {
+  const out = document.getElementById('edRes');
+  try {
+    const pkHex = document.getElementById('pk').value.trim();
+    const sigHex = document.getElementById('sig').value.trim();
+    const msg = new TextEncoder().encode(document.getElementById('msg').value);
+    const key = await crypto.subtle.importKey('raw', hexToBytes(pkHex), { name: 'Ed25519' }, false, ['verify']);
+    const ok = await crypto.subtle.verify('Ed25519', key, hexToBytes(sigHex), msg);
+    out.className = 'res ' + (ok ? 'ok' : 'bad');
+    out.textContent = ok ? 'VALID Ed25519 signature' : 'INVALID Ed25519 signature';
+  } catch (e) {
+    out.className = 'res bad';
+    out.textContent = 'Error: ' + e.message;
+  }
+}
+async function verifySha() {
+  const out = document.getElementById('shaRes');
+  const payload = new TextEncoder().encode(document.getElementById('xPayload').value);
+  const digest = bytesToHex(await crypto.subtle.digest('SHA-256', payload));
+  const expected = document.getElementById('xHash').value.trim().toLowerCase();
+  const ok = expected ? digest === expected : true;
+  out.className = 'res ' + (ok ? 'ok' : 'bad');
+  out.textContent = (expected ? (ok ? 'MATCH: ' : 'MISMATCH: ') : 'SHA-256: ') + digest;
+}
+</script>
+</body>
+</html>
